@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	basev0 "github.com/codefly-dev/core/generated/go/codefly/base/v0"
+	basev1 "github.com/codefly-dev/core/generated/go/codefly/base/v1"
 	"github.com/codefly-dev/core/resources"
 )
 
@@ -100,17 +100,17 @@ func caret(definition *resources.Interface) string {
 // redis group, and the cache group naming its driver with the same connection.
 // A restricted deployment returns both connections as value-free secret
 // references, connection "".
-func emitted(connection string) *basev0.Configuration {
+func emitted(connection string) *basev1.Configuration {
 	instance := resources.NewNetworkInstance("127.0.0.1", 6379)
 	instance.Access = resources.NewNativeNetworkAccess()
-	return &basev0.Configuration{
+	return &basev1.Configuration{
 		Origin:         "platform/redis",
 		RuntimeContext: resources.RuntimeContextFromInstance(instance),
-		Infos: []*basev0.ConfigurationInformation{
-			{Name: "redis", ConfigurationValues: []*basev0.ConfigurationValue{
+		Infos: []*basev1.ConfigurationInformation{
+			{Name: "redis", ConfigurationValues: []*basev1.ConfigurationValue{
 				{Key: "connection", Value: connection, Secret: true},
 			}},
-			{Name: "cache", ConfigurationValues: []*basev0.ConfigurationValue{
+			{Name: "cache", ConfigurationValues: []*basev1.ConfigurationValue{
 				{Key: "driver", Value: "redis"},
 				{Key: "connection", Value: connection, Secret: true},
 			}},
@@ -119,7 +119,7 @@ func emitted(connection string) *basev0.Configuration {
 }
 
 // cacheGroup returns the configuration with its cache group rewritten.
-func cacheGroup(conf *basev0.Configuration, change func(values []*basev0.ConfigurationValue) []*basev0.ConfigurationValue) *basev0.Configuration {
+func cacheGroup(conf *basev1.Configuration, change func(values []*basev1.ConfigurationValue) []*basev1.ConfigurationValue) *basev1.Configuration {
 	for _, info := range conf.Infos {
 		if info.Name == "cache" {
 			info.ConfigurationValues = change(info.ConfigurationValues)
@@ -141,7 +141,7 @@ func TestServiceRedisConformsToThePublishedDefinition(t *testing.T) {
 		t.Fatalf("a module declaring service-redis as a provider of %s: %v", definition.Identity(), err)
 	}
 	const url = "redis://:p%40ss%20word@127.0.0.1:6379"
-	for name, conf := range map[string]*basev0.Configuration{"run": emitted(url), "restricted": emitted("")} {
+	for name, conf := range map[string]*basev1.Configuration{"run": emitted(url), "restricted": emitted("")} {
 		if err := platform.ValidateProvidedConfiguration(ctx, "redis", conf); err != nil {
 			t.Fatalf("%s: service-redis's emitted configuration does not conform: %v", name, err)
 		}
@@ -152,25 +152,25 @@ func TestServiceRedisConformsToThePublishedDefinition(t *testing.T) {
 		return fmt.Sprintf(`platform/redis: interface %s: configuration group "cache" from "platform/redis" does not conform: %s`,
 			definition.Identity(), problem)
 	}
-	for problem, conf := range map[string]*basev0.Configuration{
-		refused(`required key "connection" is missing`): cacheGroup(emitted(url), func(v []*basev0.ConfigurationValue) []*basev0.ConfigurationValue {
+	for problem, conf := range map[string]*basev1.Configuration{
+		refused(`required key "connection" is missing`): cacheGroup(emitted(url), func(v []*basev1.ConfigurationValue) []*basev1.ConfigurationValue {
 			return v[:1]
 		}),
-		refused(`key "connection" must have secret=true`): cacheGroup(emitted(url), func(v []*basev0.ConfigurationValue) []*basev0.ConfigurationValue {
+		refused(`key "connection" must have secret=true`): cacheGroup(emitted(url), func(v []*basev1.ConfigurationValue) []*basev1.ConfigurationValue {
 			v[1].Secret = false
 			return v
 		}),
-		refused(`key "driver" must have secret=false`): cacheGroup(emitted(url), func(v []*basev0.ConfigurationValue) []*basev0.ConfigurationValue {
+		refused(`key "driver" must have secret=false`): cacheGroup(emitted(url), func(v []*basev1.ConfigurationValue) []*basev1.ConfigurationValue {
 			v[0].Secret = true
 			return v
 		}),
-		refused(`key "password" is not part of the interface`): cacheGroup(emitted(url), func(v []*basev0.ConfigurationValue) []*basev0.ConfigurationValue {
-			return append(v, &basev0.ConfigurationValue{Key: "password", Value: "p@ss word", Secret: true})
+		refused(`key "password" is not part of the interface`): cacheGroup(emitted(url), func(v []*basev1.ConfigurationValue) []*basev1.ConfigurationValue {
+			return append(v, &basev1.ConfigurationValue{Key: "password", Value: "p@ss word", Secret: true})
 		}),
-		refused(`key "connection" is emitted more than once`): cacheGroup(emitted(url), func(v []*basev0.ConfigurationValue) []*basev0.ConfigurationValue {
-			return append(v, &basev0.ConfigurationValue{Key: "connection", Value: url, Secret: true})
+		refused(`key "connection" is emitted more than once`): cacheGroup(emitted(url), func(v []*basev1.ConfigurationValue) []*basev1.ConfigurationValue {
+			return append(v, &basev1.ConfigurationValue{Key: "connection", Value: url, Secret: true})
 		}),
-		fmt.Sprintf(`platform/redis: interface %s: configuration from "platform/redis" has no "cache" group`, definition.Identity()): func() *basev0.Configuration {
+		fmt.Sprintf(`platform/redis: interface %s: configuration from "platform/redis" has no "cache" group`, definition.Identity()): func() *basev1.Configuration {
 			conf := emitted(url)
 			conf.Infos = conf.Infos[:1]
 			return conf

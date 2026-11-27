@@ -23,13 +23,6 @@ jobs:
       matrix:
         module: [ definition, go/cache, go/sources/objectstorage ]
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ${{ matrix.module }}
-    env:
-      # Each module is checked the way a consumer resolves it, not through the
-      # development workspace.
-      GOWORK: "off"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -44,7 +37,7 @@ jobs:
           go-version-file: ${{ matrix.module }}/go.mod
           cache: false
 
-      - run: go build ./...
-      - run: go vet ./...
-      - run: go mod tidy -diff
-      - run: go test -race -count=1 -v -timeout 30m ./...
+      - name: Verify standalone module
+        env:
+          MODULE: ${{ matrix.module }}
+        run: ./scripts/verify.sh "$MODULE"

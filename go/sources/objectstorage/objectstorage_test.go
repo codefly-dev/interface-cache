@@ -17,7 +17,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	storagev0 "github.com/codefly-dev/service-object-storage/gen/codefly/storage/v0"
+	storagev1 "github.com/codefly-dev/service-object-storage/gen/codefly/storage/v1"
 
 	"github.com/codefly-dev/interface-cache/go/cache"
 	"github.com/codefly-dev/interface-cache/go/sources/objectstorage"
@@ -27,7 +27,7 @@ const gatewayModule = "github.com/codefly-dev/service-object-storage"
 
 // gateway is a real object-storage gateway, built from the module version
 // go.mod pins and run on its in-memory backend.
-var gateway storagev0.ObjectStorageClient
+var gateway storagev1.ObjectStorageClient
 
 func TestMain(m *testing.M) {
 	stop, err := startGateway()
@@ -45,19 +45,22 @@ func startGateway() (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	// Install the gateway at the version go.mod pins, resolved from its own
-	// module: building it inside this one would pull every cloud SDK it links
-	// into this module's go.sum, and on to every consumer.
-	version, err := exec.Command("go", "list", "-m", "-f", "{{.Version}}", gatewayModule).Output()
+	// Use the module chosen for the client, including an active workspace
+	// checkout. Building from the gateway module keeps its cloud SDKs out of
+	// this client's go.sum and ensures the server speaks the client's API.
+	source, err := exec.Command("go", "list", "-m", "-f", "{{.Dir}}", gatewayModule).Output()
 	if err != nil {
-		return nil, fmt.Errorf("resolve pinned gateway version: %w", err)
-	}
-	install := exec.Command("go", "install", gatewayModule+"/cmd/service-object-storage@"+strings.TrimSpace(string(version)))
-	install.Env = append(os.Environ(), "GOBIN="+dir, "GOFLAGS=")
-	if out, err := install.CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("go install gateway: %w: %s", err, out)
+		return nil, fmt.Errorf("resolve gateway module directory: %w", err)
 	}
 	bin := filepath.Join(dir, "service-object-storage")
+	build := exec.Command("go", "build", "-mod=readonly", "-o", bin, "./cmd/service-object-storage")
+	build.Dir = strings.TrimSpace(string(source))
+	if build.Dir == "" {
+		return nil, fmt.Errorf("go list did not resolve a directory for %s", gatewayModule)
+	}
+	if out, err := build.CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("build selected gateway: %w: %s", err, out)
+	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -87,10 +90,10 @@ func startGateway() (func(), error) {
 		stop()
 		return nil, err
 	}
-	gateway = storagev0.NewObjectStorageClient(conn)
+	gateway = storagev1.NewObjectStorageClient(conn)
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		ready, err := gateway.Ready(context.Background(), &storagev0.ReadyRequest{})
+		ready, err := gateway.Ready(context.Background(), &storagev1.ReadyRequest{})
 		if err == nil && ready.GetReady() {
 			return func() { _ = conn.Close(); stop() }, nil
 		}

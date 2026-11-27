@@ -52,6 +52,8 @@ Fleet standard: [handbook#68](https://github.com/obin-ai/handbook/issues/68).
 
 ## Build and test
 
+Run `./scripts/verify.sh` from the checkout to run all three required CI matrix entries. A module argument runs only that entry using its declared Go toolchain.
+
 Each `go/*` directory, and `definition`, is its own module; `go.work` ties them
 together locally.
 CI (`.github/workflows/ci.yml`) checks each module with `GOWORK=off`, as a
