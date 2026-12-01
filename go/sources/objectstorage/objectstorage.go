@@ -26,14 +26,14 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	storagev0 "github.com/codefly-dev/service-object-storage/gen/codefly/storage/v0"
+	storagev1 "github.com/codefly-dev/service-object-storage/gen/codefly/storage/v1"
 
 	"github.com/codefly-dev/interface-cache/go/cache"
 )
 
 // Source is a cache.Store over an object-storage gateway.
 type Source struct {
-	client   storagev0.ObjectStorageClient
+	client   storagev1.ObjectStorageClient
 	maxBytes int64
 	chunk    int
 }
@@ -50,7 +50,7 @@ func MaxBytes(n int64) Option { return func(s *Source) { s.maxBytes = n } }
 
 // New returns a Source using client. Authentication (the gateway's
 // x-codefly-token) belongs to the client's connection, not to the source.
-func New(client storagev0.ObjectStorageClient, opts ...Option) *Source {
+func New(client storagev1.ObjectStorageClient, opts ...Option) *Source {
 	s := &Source{client: client, maxBytes: 8 << 20, chunk: 256 << 10}
 	for _, opt := range opts {
 		opt(s)
@@ -71,7 +71,7 @@ func (s *Source) Capabilities() cache.Capabilities {
 func (s *Source) Load(ctx context.Context, key string, ifNotVersion string) (cache.Entry, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel() // abandons the stream when the object is refused part-way
-	stream, err := s.client.Get(ctx, &storagev0.GetRequest{Key: key, IfNoneMatch: ifNotVersion})
+	stream, err := s.client.Get(ctx, &storagev1.GetRequest{Key: key, IfNoneMatch: ifNotVersion})
 	if err != nil {
 		return cache.Entry{}, translate(err)
 	}
@@ -113,7 +113,7 @@ func (s *Source) Put(ctx context.Context, key string, value []byte) (string, err
 	if err != nil {
 		return "", translate(err)
 	}
-	header := &storagev0.PutRequest{Kind: &storagev0.PutRequest_Header{Header: &storagev0.PutHeader{
+	header := &storagev1.PutRequest{Kind: &storagev1.PutRequest_Header{Header: &storagev1.PutHeader{
 		Key: key, TotalSize: int64(len(value)),
 	}}}
 	if err := stream.Send(header); err != nil {
@@ -121,7 +121,7 @@ func (s *Source) Put(ctx context.Context, key string, value []byte) (string, err
 	}
 	for off := 0; off < len(value); off += s.chunk {
 		end := min(off+s.chunk, len(value))
-		if err := stream.Send(&storagev0.PutRequest{Kind: &storagev0.PutRequest_Data{Data: value[off:end]}}); err != nil {
+		if err := stream.Send(&storagev1.PutRequest{Kind: &storagev1.PutRequest_Data{Data: value[off:end]}}); err != nil {
 			return "", sendError(stream, err)
 		}
 	}
@@ -134,7 +134,7 @@ func (s *Source) Put(ctx context.Context, key string, value []byte) (string, err
 
 // Remove implements cache.Store. Removing an absent object is not an error.
 func (s *Source) Remove(ctx context.Context, key string) error {
-	_, err := s.client.Delete(ctx, &storagev0.DeleteRequest{Key: key})
+	_, err := s.client.Delete(ctx, &storagev1.DeleteRequest{Key: key})
 	if err != nil && status.Code(err) != codes.NotFound {
 		return translate(err)
 	}
@@ -143,7 +143,7 @@ func (s *Source) Remove(ctx context.Context, key string) error {
 
 // sendError surfaces the server's status: a failed Send reports only io.EOF,
 // and the reason arrives on CloseAndRecv.
-func sendError(stream storagev0.ObjectStorage_PutClient, err error) error {
+func sendError(stream storagev1.ObjectStorage_PutClient, err error) error {
 	if errors.Is(err, io.EOF) {
 		_, err = stream.CloseAndRecv()
 	}

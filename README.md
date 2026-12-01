@@ -30,7 +30,7 @@ adds it to [Drivers](#drivers).
 ## The published definition
 
 `interface.codefly.yaml` publishes **`codefly.dev/cache@0.3.0`** in the format
-core defines (`docs/interfaces.md` in codefly-dev/core, v0.19.4). Core defines
+core defines (`docs/interfaces.md` in codefly-dev/core). Core defines
 no interface itself: it loads, binds and checks this one without knowing it.
 
 ```yaml
@@ -676,16 +676,15 @@ release's call:
 ## Test
 
 ```bash
-cd definition && go test ./...
-cd go/cache && go test -race ./...
-cd go/sources/objectstorage && go test -race -count=1 -timeout 30m ./...
+./scripts/verify.sh
 ```
+
+The script runs the same build, vet, tidy and race checks as each CI matrix entry. Pass a module directory to run just that entry. The object-storage adapter starts a gateway built from the same v1 module that supplies its Go client.
 
 `go/cache`'s tests run the whole conformance suite on `Memory`, the
 simulation's fixed seeds included; see [Simulation](#simulation) for replaying
 a seed and the longer randomized run.
 
-`definition` runs against core v0.19.4's loader and checks, reads the `v*`
+`definition` runs the loader and checks from the Core revision in its go.mod, reads the `v*`
 tags from git, and fetches the newest published version of each driver in the
-[Drivers](#drivers) table from the module proxy to build it against `go/cache`. `go/sources/objectstorage` installs the object-storage gateway at the version
-its `go.mod` pins and runs it on the in-memory backend.
+[Drivers](#drivers) table from the module proxy to build it against `go/cache`. `go/sources/objectstorage` builds the selected gateway and runs it on the in-memory backend.
