@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/codefly-dev/interface-cache/go/cache v0.3.0
-	github.com/codefly-dev/service-object-storage v0.0.22-0.20261127150659-4954d7cbd04a
+	github.com/codefly-dev/service-object-storage v0.0.23
 	google.golang.org/grpc v1.85.0
 )
 
