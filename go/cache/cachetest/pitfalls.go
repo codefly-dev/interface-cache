@@ -109,6 +109,9 @@ func runStaleRefill(t *testing.T, h Harness, caps cache.Capabilities) {
 			w := newModeWorld(t, h)
 			w.origin.put("k", "before")
 			a, _, _ := w.process(t, c.opts...)
+			// Prime G1 before b subscribes. A layer may notify on the fill
+			// itself, and that notice would satisfy the wait for invalidation.
+			wantString(t, a, tenantU, "k", "before")
 			// b's shared layer holds b's read once it has read the key's
 			// generation from it.
 			shared := newFaulty(h.New(t, w.ns))
@@ -116,7 +119,6 @@ func runStaleRefill(t *testing.T, h Harness, caps cache.Capabilities) {
 			sharedRec := &recordedLayer{forward: forward{shared}, r: rec}
 			top := cache.NewMemory(cache.MemoryClock(w.clock.Now))
 			b := stackOf(t, top, sharedRec, w.origin, w.clock, w.tasks.run, c.opts...)
-			wantString(t, a, tenantU, "k", "before") // the shared layer holds G1
 			key := c.layer("k")
 			var once sync.Once
 			shared.afterGet = func(ctx context.Context, got string) {
